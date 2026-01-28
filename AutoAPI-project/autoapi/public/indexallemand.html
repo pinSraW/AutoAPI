@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>AutoAPI - Générateur Backend</title>
+
+  <!-- Prism.js pour la coloration syntaxique -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+    .file {
+      border: 1px solid #ccc;
+      margin-bottom: 20px;
+      padding: 10px;
+      background: #f9f9f9;
+    }
+    .file-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+    }
+    pre {
+      background: #1e1e1e;
+      color: #dcdcdc;
+      padding: 10px;
+      overflow-x: auto;
+    }
+    button {
+      cursor: pointer;
+      padding: 5px 10px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>AutoAPI – Générateur de Backend</h1>
+
+<form id="backendForm">
+
+  <!-- AUTH -->
+  <label>
+    <input type="checkbox" id="authModule">
+    Module Authentification
+  </label>
+
+  <div id="authOptions" style="display:none; margin-left:20px;">
+    <label>
+      <input type="checkbox" id="emailUnique">
+      Email unique
+    </label><br>
+    <label>
+      <input type="checkbox" id="passwordConfirmation">
+      Confirmation du mot de passe
+    </label>
+  </div>
+
+  <br>
+
+  <!-- ROLES / PERMISSIONS -->
+  <label>
+    <input type="checkbox" id="rolenpermsModule">
+    Module Roles / Permissions
+  </label>
+
+  <div id="rolesOptions" style="display:none; margin-left:20px; margin-top:10px;">
+    <label>
+      <input type="checkbox" id="roleAdmin" checked>
+      Rôle admin
+    </label><br>
+
+    <label>
+      <input type="checkbox" id="roleUser" checked>
+      Rôle user
+    </label><br><br>
+
+    <label>
+      Rôle par défaut :
+      <select id="defaultRole">
+        <option value="user">user</option>
+        <option value="admin">admin</option>
+      </select>
+    </label>
+  </div>
+
+  <br><br>
+  <button type="submit">Générer le backend</button>
+
+</form>
+
+<hr>
+
+<h2>Backend généré</h2>
+<div id="backendOutput"></div>
+
+<script>
+const authModule = document.getElementById('authModule');
+const authOptions = document.getElementById('authOptions');
+const rolesModule = document.getElementById('rolenpermsModule');
+const rolesOptions = document.getElementById('rolesOptions');
+const backendOutput = document.getElementById('backendOutput');
+
+authModule.addEventListener('change', () => {
+  authOptions.style.display = authModule.checked ? 'block' : 'none';
+});
+
+rolesModule.addEventListener('change', () => {
+  rolesOptions.style.display = rolesModule.checked ? 'block' : 'none';
+});
+
+document.getElementById('backendForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  backendOutput.innerHTML = '';
+
+  const rolesEnabled = rolesModule.checked;
+
+  const roles = [];
+  if (document.getElementById('roleAdmin').checked) roles.push('admin');
+  if (document.getElementById('roleUser').checked) roles.push('user');
+
+  const data = {
+    User: {
+      options: {
+        authEntity: authModule.checked,
+        passwordConfirmation: document.getElementById('passwordConfirmation').checked,
+        roles: rolesEnabled
+      },
+      fields: {
+        id: { type: "integer", primary: true, autoIncrement: true },
+        email: { type: "string", required: true, unique: document.getElementById('emailUnique').checked },
+        password: { type: "string", required: true }
+      }
+    }
+  };
+
+  if (rolesEnabled) {
+    data.roles = {
+      default: document.getElementById('defaultRole').value,
+      available: roles,
+      permissions: {
+        User: ["read", "create", "update", "delete"]
+      }
+    };
+  }
+
+  try {
+    const response = await fetch('/generate-backend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    result.files.forEach(file => {
+      const div = document.createElement('div');
+      div.className = 'file';
+
+      div.innerHTML = `
+        <div class="file-header">
+          <span>${file.path}</span>
+          <button>Copier</button>
+        </div>
+        <pre><code class="language-javascript">${escapeHtml(file.content)}</code></pre>
+      `;
+
+      div.querySelector('button').addEventListener('click', (e) => {
+        const btn = e.target;
+        copyToClipboard(file.content);
+        const originalText = btn.textContent;
+        btn.textContent = 'Copié !';
+        btn.disabled = true;
+        setTimeout(() => {
+          btn.textContent = originalText;
+          btn.disabled = false;
+        }, 1500);
+      });
+
+      backendOutput.appendChild(div);
+    });
+
+    Prism.highlightAll();
+
+  } catch (err) {
+    console.error(err);
+    alert('Erreur lors de la génération du backend');
+  }
+});
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
+}
+</script>
+
+</body>
+</html>

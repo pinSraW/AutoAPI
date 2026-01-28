@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>AutoAPI – Générateur Backend</title>
+
+  <!-- Prism.js -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+    }
+    h1 { margin-bottom: 10px; }
+
+    .module {
+      margin-bottom: 15px;
+    }
+
+    .sub-options {
+      margin-left: 20px;
+      margin-top: 5px;
+    }
+
+    .file {
+      border: 1px solid #ccc;
+      margin-bottom: 20px;
+      padding: 10px;
+      background: #f9f9f9;
+    }
+
+    .file-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+    }
+
+    pre {
+      background: #1e1e1e;
+      color: #dcdcdc;
+      padding: 10px;
+      overflow-x: auto;
+    }
+
+    button {
+      cursor: pointer;
+      padding: 5px 10px;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🚀 AutoAPI – Générateur de Backend</h1>
+
+<form id="backendForm">
+
+  <!-- AUTH MODULE -->
+  <div class="module">
+    <label>
+      <input type="checkbox" id="authModule">
+      Module Authentification
+    </label>
+
+    <div id="authOptions" class="sub-options" style="display:none;">
+      <label>
+        <input type="checkbox" id="emailUnique">
+        Email unique
+      </label><br>
+      <label>
+        <input type="checkbox" id="passwordConfirmation">
+        Confirmation du mot de passe
+      </label>
+    </div>
+  </div>
+
+  <!-- EMAIL MODULE -->
+  <div class="module">
+    <label>
+      <input type="checkbox" id="emailModule">
+      Module Email / Notifications
+    </label>
+  </div>
+
+  <!-- UPLOAD MODULE -->
+  <div class="module">
+    <label>
+      <input type="checkbox" id="uploadModule">
+      Module Upload de fichiers
+    </label>
+
+    <div id="uploadOptions" class="sub-options" style="display:none;">
+      <label>
+        Dossier d’upload :
+        <input type="text" id="uploadDir" value="uploads/users">
+      </label><br><br>
+
+      <label>
+        Taille max (MB) :
+        <input type="number" id="maxFileSize" value="2">
+      </label><br><br>
+
+      <strong>Types autorisés :</strong><br>
+      <label><input type="checkbox" class="mime" value="image/jpeg" checked> JPEG</label><br>
+      <label><input type="checkbox" class="mime" value="image/png" checked> PNG</label><br>
+      <label><input type="checkbox" class="mime" value="application/pdf"> PDF</label>
+    </div>
+  </div>
+
+  <!-- OPENAPI -->
+  <div class="module">
+    <label>
+      <input type="checkbox" id="openAPI">
+      Générer documentation OpenAPI (Swagger)
+    </label>
+  </div>
+
+  <br>
+  <button type="submit">⚙️ Générer le backend</button>
+</form>
+
+<hr>
+
+<h2>📦 Backend généré</h2>
+<div id="backendOutput"></div>
+
+<script>
+/* ================== DOM ================== */
+const authModule = document.getElementById('authModule');
+const authOptions = document.getElementById('authOptions');
+const uploadModule = document.getElementById('uploadModule');
+const uploadOptions = document.getElementById('uploadOptions');
+const backendOutput = document.getElementById('backendOutput');
+
+/* ================== TOGGLES ================== */
+authModule.addEventListener('change', () => {
+  authOptions.style.display = authModule.checked ? 'block' : 'none';
+});
+
+uploadModule.addEventListener('change', () => {
+  uploadOptions.style.display = uploadModule.checked ? 'block' : 'none';
+});
+
+/* ================== SUBMIT ================== */
+document.getElementById('backendForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  backendOutput.innerHTML = '';
+
+  const mimeTypes = [...document.querySelectorAll('.mime:checked')].map(m => m.value);
+
+  const data = {
+    User: {
+      options: {
+        authEntity: authModule.checked,
+        emailModule: document.getElementById('emailModule').checked,
+        passwordConfirmation: document.getElementById('passwordConfirmation').checked,
+        openAPI: document.getElementById('openAPI').checked,
+        fileUpload: uploadModule.checked,
+        uploadDir: document.getElementById('uploadDir').value,
+        maxFileSize: parseInt(document.getElementById('maxFileSize').value) * 1024 * 1024,
+        allowedMimeTypes: mimeTypes
+      },
+      fields: {
+        id: { type: "integer", primary: true, autoIncrement: true },
+        email: {
+          type: "string",
+          required: true,
+          unique: document.getElementById('emailUnique').checked
+        },
+        password: { type: "string", required: true },
+        avatar: uploadModule.checked ? { type: "string" } : undefined
+      }
+    }
+  };
+
+  try {
+    const response = await fetch('/generate-backend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    result.files.forEach(file => {
+      const div = document.createElement('div');
+      div.className = 'file';
+
+      div.innerHTML = `
+        <div class="file-header">
+          <span>${file.path}</span>
+          <button>Copier</button>
+        </div>
+        <pre><code class="language-javascript">${escapeHtml(file.content)}</code></pre>
+      `;
+
+      div.querySelector('button').addEventListener('click', (e) => {
+        const btn = e.target;
+        copyToClipboard(file.content);
+        btn.textContent = 'Copié !';
+        btn.disabled = true;
+        setTimeout(() => {
+          btn.textContent = 'Copier';
+          btn.disabled = false;
+        }, 1500);
+      });
+
+      backendOutput.appendChild(div);
+    });
+
+    Prism.highlightAll();
+
+  } catch (err) {
+    console.error(err);
+    alert('Erreur lors de la génération du backend');
+  }
+});
+
+/* ================== HELPERS ================== */
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text);
+  } else {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+  }
+}
+</script>
+
+</body>
+</html>
